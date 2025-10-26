@@ -1,0 +1,108 @@
+import random
+import matplotlib.pyplot as plt
+
+# -----------------------------
+# Simulation Parameters
+# -----------------------------
+NUM_STATIONS = 5             # number of Wi-Fi nodes
+SLOTS = 500                  # total simulation time (slots)
+CW_MIN = 4                   # minimum contention window
+CW_MAX = 1024                # maximum contention window
+DIFS = 2                     # Distributed Inter-Frame Space (slots)
+PKT_ARRIVAL_PROB = 0.03      # probability of new packet arrival
+USE_RTS_CTS = True           # toggle RTS/CTS
+random.seed(42)
+
+# -----------------------------
+# Station Class
+# -----------------------------
+class Station:
+    def __init__(self, idx):
+        self.idx = idx
+        self.queue = []
+        self.backoff = None
+        self.cw = CW_MIN
+        self.difs = 0
+        self.waiting_for_ack = False
+
+    def new_packet(self):
+        if random.random() < PKT_ARRIVAL_PROB:
+            self.queue.append(1)
+
+    def reset_backoff(self, success=False):
+        if success:
+            self.cw = CW_MIN
+        else:
+            self.cw = min(self.cw * 2, CW_MAX)
+        self.backoff = random.randint(0, self.cw - 1)
+
+# -----------------------------
+# Simulation Setup
+# -----------------------------
+stations = [Station(i) for i in range(NUM_STATIONS)]
+events = []  # idle / tx / collision
+success = 0
+collisions = 0
+
+# -----------------------------
+# Simulation Loop
+# -----------------------------
+for t in range(SLOTS):
+    # Step 1: New packet arrivals
+    for st in stations:
+        st.new_packet()
+
+    contenders = []
+    for st in stations:
+        if not st.queue:
+            continue
+        if st.backoff is None:
+            st.reset_backoff(success=True)
+
+        if st.backoff > 0:
+            st.backoff -= 1
+        elif st.backoff == 0:
+            contenders.append(st)
+
+    # Step 2: Collision Detection
+    if not contenders:
+        events.append(0)  # idle
+        continue
+
+    if len(contenders) > 1:
+        # Collision
+        collisions += 1
+        events.append(2)
+        for st in contenders:
+            st.reset_backoff(success=False)
+    else:
+        # Successful transmission
+        success += 1
+        events.append(1)
+        st = contenders[0]
+        st.queue.pop(0)
+        st.reset_backoff(success=True)
+
+# -----------------------------
+# Results
+# -----------------------------
+print("=== CSMA/CA Simulation Summary ===")
+print(f"Total Slots: {SLOTS}")
+print(f"Stations: {NUM_STATIONS}")
+print(f"Successful Transmissions: {success}")
+print(f"Collisions: {collisions}")
+print(f"Throughput (packets/slot): {success / SLOTS:.4f}")
+print("==================================")
+
+# -----------------------------
+# Visualization
+# -----------------------------
+# 0 = idle, 1 = tx, 2 = collision
+plt.figure(figsize=(10,3))
+plt.plot(events, drawstyle='steps-mid')
+plt.yticks([0,1,2], ['Idle','Tx','Collision'])
+plt.xlabel("Time Slots")
+plt.ylabel("Channel State")
+plt.title("Wi-Fi MAC Layer: CSMA/CA Collision Simulation")
+plt.grid(True)
+plt.show()
